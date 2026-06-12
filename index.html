@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kanban Board</title>
+  <title>TaskFlow – Smart Project Management Board</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="app-header" role="banner">
     <div class="header-left">
-      <h1 class="app-title">Kanban Board</h1>
+      <h1 class="app-title">TaskFlow</h1>
+      <span class="app-subtitle">Smart Project Management Board</span>
       <button class="btn-icon" id="themeToggle" aria-label="Toggle dark mode" title="Toggle dark mode">
         <span class="icon-moon" aria-hidden="true">&#9790;</span>
         <span class="icon-sun" aria-hidden="true" style="display:none">&#9728;</span>
@@ -18,7 +19,7 @@
     <div class="header-center">
       <div class="search-wrapper">
         <label for="searchInput" class="sr-only">Search tasks</label>
-        <input type="text" id="searchInput" class="search-input" placeholder="Search tasks..." aria-label="Search tasks">
+        <input type="text" id="searchInput" class="search-input" placeholder="Search tasks by title..." aria-label="Search tasks">
         <span class="search-icon" aria-hidden="true">&#128269;</span>
       </div>
     </div>
@@ -28,15 +29,32 @@
   </header>
 
   <main class="app-main" role="main">
+    <!-- Add Task Section -->
     <section class="add-task-section" aria-label="Add new task">
-      <form id="addTaskForm" class="add-task-form">
+      <form id="addTaskForm" class="add-task-form glass">
         <div class="form-row">
           <div class="form-group form-group-title">
-            <label for="newTaskTitle" class="sr-only">Task title</label>
+            <label for="newTaskTitle" class="form-label">Title</label>
             <input type="text" id="newTaskTitle" class="form-input" placeholder="Enter task title..." required aria-label="Task title">
           </div>
+          <div class="form-group form-group-desc">
+            <label for="newTaskDesc" class="form-label">Description</label>
+            <input type="text" id="newTaskDesc" class="form-input" placeholder="Brief description..." aria-label="Task description">
+          </div>
+          <div class="form-group form-group-category">
+            <label for="newTaskCategory" class="form-label">Category</label>
+            <select id="newTaskCategory" class="form-select" aria-label="Category">
+              <option value="General">General</option>
+              <option value="Frontend">Frontend</option>
+              <option value="Backend">Backend</option>
+              <option value="Design">Design</option>
+              <option value="Bug">Bug</option>
+              <option value="Feature">Feature</option>
+              <option value="Documentation">Documentation</option>
+            </select>
+          </div>
           <div class="form-group form-group-priority">
-            <label for="newTaskPriority" class="sr-only">Priority</label>
+            <label for="newTaskPriority" class="form-label">Priority</label>
             <select id="newTaskPriority" class="form-select" aria-label="Priority">
               <option value="Low">Low</option>
               <option value="Medium" selected>Medium</option>
@@ -44,16 +62,101 @@
             </select>
           </div>
           <div class="form-group form-group-date">
-            <label for="newTaskDate" class="sr-only">Due date</label>
+            <label for="newTaskDate" class="form-label">Due Date</label>
             <input type="date" id="newTaskDate" class="form-input" aria-label="Due date">
           </div>
           <div class="form-group form-group-action">
+            <label class="form-label">&nbsp;</label>
             <button type="submit" class="btn btn-primary" id="addTaskBtn">+ Add Task</button>
           </div>
         </div>
       </form>
     </section>
 
+    <!-- Statistics Dashboard -->
+    <section class="dashboard-section" aria-label="Task statistics">
+      <div class="dashboard-grid">
+        <div class="stat-card glass" id="statTotal">
+          <div class="stat-info">
+            <span class="stat-label">Total Tasks</span>
+            <span class="stat-value" id="statTotalValue">0</span>
+          </div>
+          <div class="stat-icon-box stat-icon-total" aria-hidden="true">&#128202;</div>
+        </div>
+        <div class="stat-card glass" id="statTodo">
+          <div class="stat-info">
+            <span class="stat-label">To Do</span>
+            <span class="stat-value" id="statTodoValue">0</span>
+          </div>
+          <div class="stat-icon-box stat-icon-todo" aria-hidden="true">&#128203;</div>
+        </div>
+        <div class="stat-card glass" id="statProgress">
+          <div class="stat-info">
+            <span class="stat-label">In Progress</span>
+            <span class="stat-value" id="statProgressValue">0</span>
+          </div>
+          <div class="stat-icon-box stat-icon-progress" aria-hidden="true">&#128295;</div>
+        </div>
+        <div class="stat-card glass" id="statDone">
+          <div class="stat-info">
+            <span class="stat-label">Completed</span>
+            <span class="stat-value" id="statDoneValue">0</span>
+          </div>
+          <div class="stat-icon-box stat-icon-done" aria-hidden="true">&#9989;</div>
+        </div>
+        <div class="stat-card glass stat-card-wide" id="statCompletion">
+          <div class="stat-info">
+            <span class="stat-label">Completion</span>
+            <span class="stat-value" id="statCompletionValue">0%</span>
+          </div>
+          <div class="progress-wrapper">
+            <div class="progress-bar" id="progressBar">
+              <div class="progress-fill" id="progressFill" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filter Bar -->
+    <section class="filter-section" aria-label="Task filters">
+      <div class="filter-bar glass">
+        <div class="filter-group">
+          <label for="filterPriority" class="sr-only">Filter by Priority</label>
+          <select id="filterPriority" class="form-select filter-select" aria-label="Filter by priority">
+            <option value="all">All Priorities</option>
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="filterStatus" class="sr-only">Filter by Status</label>
+          <select id="filterStatus" class="form-select filter-select" aria-label="Filter by status">
+            <option value="all">All Statuses</option>
+            <option value="todo">To Do</option>
+            <option value="in-progress">In Progress</option>
+            <option value="done">Done</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="filterCategory" class="sr-only">Filter by Category</label>
+          <select id="filterCategory" class="form-select filter-select" aria-label="Filter by category">
+            <option value="all">All Categories</option>
+            <option value="General">General</option>
+            <option value="Frontend">Frontend</option>
+            <option value="Backend">Backend</option>
+            <option value="Design">Design</option>
+            <option value="Bug">Bug</option>
+            <option value="Feature">Feature</option>
+            <option value="Documentation">Documentation</option>
+          </select>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="clearFiltersBtn">Clear Filters</button>
+      </div>
+    </section>
+
+    <!-- Board -->
     <section class="board-section" aria-label="Kanban board">
       <div class="board-container" id="boardContainer">
         <!-- To Do Column -->
@@ -64,8 +167,8 @@
           </div>
           <div class="column-body" id="todoBody" role="list" aria-label="To Do tasks">
             <div class="empty-state" id="todoEmpty">
-              <span class="empty-icon" aria-hidden="true">&#128203;</span>
-              <p class="empty-text">No tasks yet</p>
+              <div class="empty-icon-wrap"><span class="empty-icon" aria-hidden="true">&#128203;</span></div>
+              <p class="empty-text">No tasks here yet.</p>
             </div>
           </div>
         </div>
@@ -78,8 +181,8 @@
           </div>
           <div class="column-body" id="inProgressBody" role="list" aria-label="In Progress tasks">
             <div class="empty-state" id="inProgressEmpty">
-              <span class="empty-icon" aria-hidden="true">&#128295;</span>
-              <p class="empty-text">No tasks in progress</p>
+              <div class="empty-icon-wrap"><span class="empty-icon" aria-hidden="true">&#128295;</span></div>
+              <p class="empty-text">No tasks here yet.</p>
             </div>
           </div>
         </div>
@@ -92,9 +195,35 @@
           </div>
           <div class="column-body" id="doneBody" role="list" aria-label="Done tasks">
             <div class="empty-state" id="doneEmpty">
-              <span class="empty-icon" aria-hidden="true">&#9989;</span>
-              <p class="empty-text">No completed tasks</p>
+              <div class="empty-icon-wrap"><span class="empty-icon" aria-hidden="true">&#9989;</span></div>
+              <p class="empty-text">No tasks here yet.</p>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Bar: Activity Log + Export -->
+    <section class="bottom-section" aria-label="Activity and export">
+      <div class="bottom-grid">
+        <div class="activity-panel glass" id="activityPanel">
+          <div class="activity-header">
+            <h2 class="activity-title">Activity Log</h2>
+            <button class="btn btn-secondary btn-sm" id="clearActivityBtn">Clear</button>
+          </div>
+          <div class="activity-body" id="activityBody">
+            <div class="activity-empty">
+              <span class="empty-icon" aria-hidden="true">&#128340;</span>
+              <p class="empty-text">No activity yet</p>
+            </div>
+          </div>
+        </div>
+        <div class="export-panel glass">
+          <h2 class="activity-title">Export Data</h2>
+          <p class="export-desc">Download your tasks in portable formats.</p>
+          <div class="export-actions">
+            <button class="btn btn-primary btn-sm" id="exportJsonBtn">Export JSON</button>
+            <button class="btn btn-primary btn-sm" id="exportCsvBtn">Export CSV</button>
           </div>
         </div>
       </div>
@@ -112,6 +241,22 @@
         <div class="form-group">
           <label for="editTaskTitle" class="form-label">Title</label>
           <input type="text" id="editTaskTitle" class="form-input" required aria-label="Edit task title">
+        </div>
+        <div class="form-group">
+          <label for="editTaskDesc" class="form-label">Description</label>
+          <input type="text" id="editTaskDesc" class="form-input" aria-label="Edit task description">
+        </div>
+        <div class="form-group">
+          <label for="editTaskCategory" class="form-label">Category</label>
+          <select id="editTaskCategory" class="form-select" aria-label="Edit category">
+            <option value="General">General</option>
+            <option value="Frontend">Frontend</option>
+            <option value="Backend">Backend</option>
+            <option value="Design">Design</option>
+            <option value="Bug">Bug</option>
+            <option value="Feature">Feature</option>
+            <option value="Documentation">Documentation</option>
+          </select>
         </div>
         <div class="form-group">
           <label for="editTaskPriority" class="form-label">Priority</label>
