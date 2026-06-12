@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-accent="indigo">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -15,6 +15,13 @@
         <span class="icon-moon" aria-hidden="true">&#9790;</span>
         <span class="icon-sun" aria-hidden="true" style="display:none">&#9728;</span>
       </button>
+      <div class="accent-picker" role="radiogroup" aria-label="Accent color">
+        <button class="accent-swatch" data-accent="indigo" style="--swatch:#6366f1" aria-label="Indigo theme" title="Indigo"></button>
+        <button class="accent-swatch" data-accent="emerald" style="--swatch:#10b981" aria-label="Emerald theme" title="Emerald"></button>
+        <button class="accent-swatch" data-accent="rose" style="--swatch:#f43f5e" aria-label="Rose theme" title="Rose"></button>
+        <button class="accent-swatch" data-accent="amber" style="--swatch:#f59e0b" aria-label="Amber theme" title="Amber"></button>
+        <button class="accent-swatch" data-accent="teal" style="--swatch:#14b8a6" aria-label="Teal theme" title="Teal"></button>
+      </div>
     </div>
     <div class="header-center">
       <div class="search-wrapper">
@@ -110,7 +117,7 @@
             <span class="stat-value" id="statCompletionValue">0%</span>
           </div>
           <div class="progress-wrapper">
-            <div class="progress-bar" id="progressBar">
+            <div class="progress-bar">
               <div class="progress-fill" id="progressFill" style="width:0%"></div>
             </div>
           </div>
@@ -159,41 +166,36 @@
     <!-- Board -->
     <section class="board-section" aria-label="Kanban board">
       <div class="board-container" id="boardContainer">
-        <!-- To Do Column -->
         <div class="column" data-column="todo" role="region" aria-label="To Do column">
           <div class="column-header">
             <h2 class="column-title">To Do</h2>
             <span class="column-count" id="todoCount" aria-live="polite">0</span>
           </div>
-          <div class="column-body" id="todoBody" role="list" aria-label="To Do tasks">
+          <div class="column-body dropzone" id="todoBody" role="list" aria-label="To Do tasks">
             <div class="empty-state" id="todoEmpty">
               <div class="empty-icon-wrap"><span class="empty-icon" aria-hidden="true">&#128203;</span></div>
               <p class="empty-text">No tasks here yet.</p>
             </div>
           </div>
         </div>
-
-        <!-- In Progress Column -->
         <div class="column" data-column="in-progress" role="region" aria-label="In Progress column">
           <div class="column-header">
             <h2 class="column-title">In Progress</h2>
             <span class="column-count" id="inProgressCount" aria-live="polite">0</span>
           </div>
-          <div class="column-body" id="inProgressBody" role="list" aria-label="In Progress tasks">
+          <div class="column-body dropzone" id="inProgressBody" role="list" aria-label="In Progress tasks">
             <div class="empty-state" id="inProgressEmpty">
               <div class="empty-icon-wrap"><span class="empty-icon" aria-hidden="true">&#128295;</span></div>
               <p class="empty-text">No tasks here yet.</p>
             </div>
           </div>
         </div>
-
-        <!-- Done Column -->
         <div class="column" data-column="done" role="region" aria-label="Done column">
           <div class="column-header">
             <h2 class="column-title">Done</h2>
             <span class="column-count" id="doneCount" aria-live="polite">0</span>
           </div>
-          <div class="column-body" id="doneBody" role="list" aria-label="Done tasks">
+          <div class="column-body dropzone" id="doneBody" role="list" aria-label="Done tasks">
             <div class="empty-state" id="doneEmpty">
               <div class="empty-icon-wrap"><span class="empty-icon" aria-hidden="true">&#9989;</span></div>
               <p class="empty-text">No tasks here yet.</p>
@@ -202,6 +204,50 @@
         </div>
       </div>
     </section>
+
+    <!-- Detail Panel -->
+    <aside class="detail-overlay" id="detailOverlay" role="dialog" aria-modal="true" aria-labelledby="detailTitle" hidden>
+      <div class="detail-panel" id="detailPanel">
+        <div class="detail-header">
+          <h2 id="detailTitle" class="detail-title">Task Details</h2>
+          <button class="btn-icon detail-close" id="detailClose" aria-label="Close detail panel">&times;</button>
+        </div>
+        <div class="detail-body" id="detailBody">
+          <div class="detail-field">
+            <span class="detail-label">Title</span>
+            <span class="detail-value" id="detailTitleValue"></span>
+          </div>
+          <div class="detail-field">
+            <span class="detail-label">Description</span>
+            <p class="detail-value detail-desc" id="detailDescValue"></p>
+          </div>
+          <div class="detail-field">
+            <span class="detail-label">Priority</span>
+            <span class="detail-value" id="detailPriorityValue"></span>
+          </div>
+          <div class="detail-field">
+            <span class="detail-label">Category</span>
+            <span class="detail-value" id="detailCategoryValue"></span>
+          </div>
+          <div class="detail-field">
+            <span class="detail-label">Status</span>
+            <span class="detail-value" id="detailStatusValue"></span>
+          </div>
+          <div class="detail-field">
+            <span class="detail-label">Due Date</span>
+            <span class="detail-value" id="detailDueValue"></span>
+          </div>
+          <div class="detail-field">
+            <span class="detail-label">Created</span>
+            <span class="detail-value" id="detailCreatedValue"></span>
+          </div>
+          <div class="detail-actions">
+            <button class="btn btn-primary btn-sm" id="detailEditBtn">Edit Task</button>
+            <button class="btn btn-danger btn-sm" id="detailDeleteBtn">Delete Task</button>
+          </div>
+        </div>
+      </div>
+    </aside>
 
     <!-- Bottom Bar: Activity Log + Export -->
     <section class="bottom-section" aria-label="Activity and export">
@@ -244,7 +290,7 @@
         </div>
         <div class="form-group">
           <label for="editTaskDesc" class="form-label">Description</label>
-          <input type="text" id="editTaskDesc" class="form-input" aria-label="Edit task description">
+          <textarea id="editTaskDesc" class="form-input" rows="3" aria-label="Edit task description"></textarea>
         </div>
         <div class="form-group">
           <label for="editTaskCategory" class="form-label">Category</label>
@@ -294,6 +340,28 @@
       </div>
     </div>
   </div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div class="modal-overlay" id="shortcutsModal" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle" hidden>
+    <div class="modal-container modal-sm">
+      <div class="modal-header">
+        <h2 id="shortcutsTitle" class="modal-title">Keyboard Shortcuts</h2>
+        <button class="btn-icon modal-close" id="shortcutsClose" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="shortcut-row"><kbd>N</kbd><span>New task</span></div>
+        <div class="shortcut-row"><kbd>Ctrl+F</kbd><span>Search tasks</span></div>
+        <div class="shortcut-row"><kbd>?</kbd><span>Show shortcuts</span></div>
+        <div class="shortcut-row"><kbd>Esc</kbd><span>Close modal / panel</span></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="shortcutsOk">Got it</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <script src="script.js"></script>
 </body>

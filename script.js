@@ -4,10 +4,13 @@ let activityLog = [];
 let currentEditId = null;
 let deleteTargetId = null;
 let draggedTaskId = null;
+let undoStack = null;
+let detailTaskId = null;
 
 const TASKS_KEY = 'taskflow_tasks';
 const ACTIVITY_KEY = 'taskflow_activity';
 const THEME_KEY = 'taskflow_theme';
+const ACCENT_KEY = 'taskflow_accent';
 
 const columns = ['todo', 'in-progress', 'done'];
 
@@ -39,6 +42,7 @@ const clearFiltersBtn = $('#clearFiltersBtn');
 const themeToggle = $('#themeToggle');
 const iconMoon = themeToggle.querySelector('.icon-moon');
 const iconSun = themeToggle.querySelector('.icon-sun');
+const accentSwatches = $$('.accent-swatch');
 
 const editModal = $('#editModal');
 const editTaskForm = $('#editTaskForm');
@@ -68,6 +72,25 @@ const clearActivityBtn = $('#clearActivityBtn');
 const exportJsonBtn = $('#exportJsonBtn');
 const exportCsvBtn = $('#exportCsvBtn');
 
+const detailOverlay = $('#detailOverlay');
+const detailPanel = $('#detailPanel');
+const detailClose = $('#detailClose');
+const detailTitleValue = $('#detailTitleValue');
+const detailDescValue = $('#detailDescValue');
+const detailPriorityValue = $('#detailPriorityValue');
+const detailCategoryValue = $('#detailCategoryValue');
+const detailStatusValue = $('#detailStatusValue');
+const detailDueValue = $('#detailDueValue');
+const detailCreatedValue = $('#detailCreatedValue');
+const detailEditBtn = $('#detailEditBtn');
+const detailDeleteBtn = $('#detailDeleteBtn');
+
+const shortcutsModal = $('#shortcutsModal');
+const shortcutsClose = $('#shortcutsClose');
+const shortcutsOk = $('#shortcutsOk');
+
+const toastContainer = $('#toastContainer');
+
 /* ===== Utility ===== */
 function generateId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -89,6 +112,10 @@ function getColumnEmpty(column) {
   if (column === 'todo') return $('#todoEmpty');
   if (column === 'in-progress') return $('#inProgressEmpty');
   return $('#doneEmpty');
+}
+
+function getDropzone(column) {
+  return getColumnBody(column);
 }
 
 function formatDate(dateStr) {
@@ -125,6 +152,24 @@ function nowISO() {
   return new Date().toISOString();
 }
 
+function formatColumn(col) {
+  if (col === 'todo') return 'To Do';
+  if (col === 'in-progress') return 'In Progress';
+  return 'Done';
+}
+
+/* ===== Markdown ===== */
+function renderMarkdown(text) {
+  if (!text) return '';
+  let html = escapeHtml(text);
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  html = html.replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  html = html.replace(/^- (.+)/gm, '&bull; $1');
+  html = html.replace(/\n/g, '<br>');
+  return html;
+}
+
 /* ===== Storage ===== */
 function saveTasks() {
   localStorage.setItem(TASKS_KEY, JSON.stringify(tasks));
@@ -135,6 +180,7 @@ function loadTasks() {
   if (stored) {
     try { tasks = JSON.parse(stored); } catch { tasks = []; }
   }
+  tasks.forEach((t, i) => { if (t.position == null) t.position = i; });
 }
 
 function saveActivity() {
@@ -156,18 +202,42 @@ function loadTheme() {
   return localStorage.getItem(THEME_KEY) || 'light';
 }
 
+function saveAccent(accent) {
+  localStorage.setItem(ACCENT_KEY, accent);
+}
+
+function loadAccent() {
+  return localStorage.getItem(ACCENT_KEY) || 'indigo';
+}
+
+/* ===== Toast ===== */
+function showToast(message, undoAction) {
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.innerHTML = `<span>${message}</span>`;
+  if (undoAction) {
+    const btn = document.createElement('button');
+    btn.className = 'toast-undo';
+    btn.textContent = 'Undo';
+    btn.addEventListener('click', () => {
+      undoAction();
+      toast.classList.add('out');
+      setTimeout(() => toast.remove(), 250);
+    });
+    toast.appendChild(btn);
+  }
+  toastContainer.appendChild(toast);
+  setTimeout(() => {
+    toast.classList.add('out');
+    setTimeout(() => toast.remove(), 250);
+  }, 4000);
+}
+
 /* ===== Activity Log ===== */
 function logActivity(type, detail) {
-  const icons = {
-    created: '&#9989;',
-    edited: '&#9998;',
-    moved: '&#128260;',
-    deleted: '&#128465;',
-  };
+  const icons = { created: '&#9989;', edited: '&#9998;', moved: '&#128260;', deleted: '&#128465;' };
   activityLog.unshift({
-    id: generateId(),
-    type: type,
-    detail: detail,
+    id: generateId(), type, detail,
     icon: icons[type] || '&#128196;',
     timestamp: nowISO(),
   });
@@ -178,11 +248,7 @@ function logActivity(type, detail) {
 
 function renderActivity() {
   if (activityLog.length === 0) {
-    activityBody.innerHTML = `
-      <div class="activity-empty">
-        <span class="empty-icon" aria-hidden="true">&#128340;</span>
-        <p class="empty-text">No activity yet</p>
-      </div>`;
+    activityBody.innerHTML = `<div class="activity-empty"><span class="empty-icon" aria-hidden="true">&#128340;</span><p class="empty-text">No activity yet</p></div>`;
     return;
   }
   activityBody.innerHTML = activityLog.map((a) => `
@@ -206,11 +272,7 @@ clearActivityBtn.addEventListener('click', clearActivity);
 
 /* ===== Filters ===== */
 function getActiveFilters() {
-  return {
-    priority: filterPriority.value,
-    status: filterStatus.value,
-    category: filterCategory.value,
-  };
+  return { priority: filterPriority.value, status: filterStatus.value, category: filterCategory.value };
 }
 
 function taskMatchesFilters(task) {
@@ -230,11 +292,7 @@ function applyFiltersAndSearch() {
     if (!task) { card.classList.add('hidden'); return; }
     const matchesSearch = !query || task.title.toLowerCase().includes(query);
     const matchesFilters = taskMatchesFilters(task);
-    if (matchesSearch && matchesFilters) {
-      card.classList.remove('hidden');
-    } else {
-      card.classList.add('hidden');
-    }
+    card.classList.toggle('hidden', !(matchesSearch && matchesFilters));
   });
   updateColumnVisibility();
 }
@@ -267,7 +325,6 @@ function updateStatistics() {
   const inProg = tasks.filter((t) => t.column === 'in-progress').length;
   const done = tasks.filter((t) => t.column === 'done').length;
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
-
   statTotalValue.textContent = total;
   statTodoValue.textContent = todo;
   statProgressValue.textContent = inProg;
@@ -279,8 +336,7 @@ function updateStatistics() {
 /* ===== Counts ===== */
 function updateCounts() {
   columns.forEach((col) => {
-    const count = tasks.filter((t) => t.column === col).length;
-    getColumnCount(col).textContent = count;
+    getColumnCount(col).textContent = tasks.filter((t) => t.column === col).length;
   });
   totalTasks.textContent = `${tasks.length} task${tasks.length !== 1 ? 's' : ''}`;
   updateStatistics();
@@ -290,9 +346,11 @@ function updateCounts() {
 function render() {
   columns.forEach((col) => {
     const body = getColumnBody(col);
-    const colTasks = tasks.filter((t) => t.column === col);
+    const colTasks = tasks.filter((t) => t.column === col).sort((a, b) => (a.position || 0) - (b.position || 0));
     const existing = body.querySelectorAll('.task-card');
     existing.forEach((el) => el.remove());
+    const indicators = body.querySelectorAll('.drop-indicator');
+    indicators.forEach((el) => el.remove());
 
     if (colTasks.length === 0) {
       getColumnEmpty(col).style.display = 'flex';
@@ -322,13 +380,13 @@ function createTaskElement(task) {
 
   card.innerHTML = `
     <div class="task-card-header">
-      <span class="task-title">${escapeHtml(task.title)}</span>
+      <span class="task-title" data-id="${task.id}">${escapeHtml(task.title)}</span>
       <div class="task-actions">
         <button class="btn-icon btn-edit" data-id="${task.id}" aria-label="Edit task" title="Edit">&#9998;</button>
         <button class="btn-icon btn-delete" data-id="${task.id}" aria-label="Delete task" title="Delete">&#128465;</button>
       </div>
     </div>
-    ${task.description ? `<div class="task-desc">${escapeHtml(task.description)}</div>` : ''}
+    ${task.description ? `<div class="task-desc">${renderMarkdown(task.description)}</div>` : ''}
     <div class="task-card-meta">
       <span class="priority-badge priority-${task.priority.toLowerCase()}">${task.priority}</span>
       ${task.category && task.category !== 'General' ? `<span class="category-badge">${escapeHtml(task.category)}</span>` : ''}
@@ -340,18 +398,70 @@ function createTaskElement(task) {
   card.addEventListener('dragstart', onDragStart);
   card.addEventListener('dragend', onDragEnd);
 
+  card.querySelector('.task-title').addEventListener('click', (e) => {
+    e.stopPropagation();
+    openDetailPanel(task.id);
+  });
+
   card.querySelector('.btn-edit').addEventListener('click', (e) => {
     e.stopPropagation();
+    closeDetailPanel();
     openEditModal(task.id);
   });
 
   card.querySelector('.btn-delete').addEventListener('click', (e) => {
     e.stopPropagation();
+    closeDetailPanel();
     openConfirmModal(task.id);
   });
 
   return card;
 }
+
+/* ===== Detail Panel ===== */
+function openDetailPanel(id) {
+  const task = tasks.find((t) => t.id === id);
+  if (!task) return;
+  detailTaskId = id;
+  detailTitleValue.textContent = task.title;
+  detailDescValue.innerHTML = renderMarkdown(task.description || 'No description');
+  detailPriorityValue.innerHTML = `<span class="priority-badge priority-${task.priority.toLowerCase()}">${task.priority}</span>`;
+  detailCategoryValue.textContent = task.category || 'General';
+  detailStatusValue.textContent = formatColumn(task.column);
+  detailDueValue.textContent = task.dueDate ? formatDate(task.dueDate) + (isOverdue(task.dueDate) ? ' (overdue)' : '') : 'Not set';
+  detailCreatedValue.textContent = task.createdAt ? formatDate(task.createdAt.split('T')[0]) : 'Unknown';
+  detailOverlay.classList.add('active');
+  detailOverlay.removeAttribute('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeDetailPanel() {
+  detailOverlay.classList.remove('active');
+  detailOverlay.setAttribute('hidden', '');
+  detailTaskId = null;
+  document.body.style.overflow = '';
+}
+
+detailClose.addEventListener('click', closeDetailPanel);
+detailOverlay.addEventListener('click', (e) => {
+  if (e.target === detailOverlay) closeDetailPanel();
+});
+
+detailEditBtn.addEventListener('click', () => {
+  if (detailTaskId) {
+    const id = detailTaskId;
+    closeDetailPanel();
+    openEditModal(id);
+  }
+});
+
+detailDeleteBtn.addEventListener('click', () => {
+  if (detailTaskId) {
+    const id = detailTaskId;
+    closeDetailPanel();
+    openConfirmModal(id);
+  }
+});
 
 /* ===== Drag & Drop ===== */
 function onDragStart(e) {
@@ -367,49 +477,99 @@ function onDragEnd(e) {
   const card = e.target.closest('.task-card');
   if (card) card.classList.remove('dragging');
   $$('.column.drag-over').forEach((col) => col.classList.remove('drag-over'));
+  $$('.drop-indicator').forEach((el) => el.classList.remove('show'));
   draggedTaskId = null;
+}
+
+function getDropIndex(body, y) {
+  const cards = [...body.querySelectorAll('.task-card:not(.dragging)')];
+  for (let i = 0; i < cards.length; i++) {
+    const rect = cards[i].getBoundingClientRect();
+    if (y < rect.top + rect.height / 2) return i;
+  }
+  return cards.length;
+}
+
+function showDropIndicator(body, y) {
+  const indicators = body.querySelectorAll('.drop-indicator');
+  indicators.forEach((el) => el.classList.remove('show'));
+
+  const cards = [...body.querySelectorAll('.task-card:not(.dragging)')];
+  for (let i = 0; i < cards.length; i++) {
+    const rect = cards[i].getBoundingClientRect();
+    const mid = rect.top + rect.height / 2;
+    if (i === 0 && y < rect.top) {
+      cards[i].before(indicators[0]);
+      indicators[0].classList.add('show');
+      return;
+    }
+    if (y < mid) {
+      cards[i].before(indicators[0]);
+      indicators[0].classList.add('show');
+      return;
+    }
+  }
+  if (cards.length > 0) {
+    cards[cards.length - 1].after(indicators[0]);
+    indicators[0].classList.add('show');
+  }
 }
 
 function onDragOver(e) {
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
-  const column = e.currentTarget.closest('.column');
+  const body = e.currentTarget;
+  const column = body.closest('.column');
   if (column) column.classList.add('drag-over');
+  if (body.classList.contains('dropzone')) {
+    showDropIndicator(body, e.clientY);
+  }
 }
 
 function onDragLeave(e) {
-  const column = e.currentTarget.closest('.column');
+  const body = e.currentTarget;
+  const column = body.closest('.column');
   if (column) column.classList.remove('drag-over');
+  const indicators = body.querySelectorAll('.drop-indicator');
+  indicators.forEach((el) => el.classList.remove('show'));
 }
 
 function onDrop(e) {
   e.preventDefault();
-  const column = e.currentTarget.closest('.column');
+  const body = e.currentTarget;
+  const column = body.closest('.column');
   if (!column) return;
   column.classList.remove('drag-over');
+  $$('.drop-indicator').forEach((el) => el.classList.remove('show'));
 
   const id = e.dataTransfer.getData('text/plain');
   if (!id) return;
 
   const targetColumn = column.dataset.column;
   const task = tasks.find((t) => t.id === id);
-  if (!task || task.column === targetColumn) return;
+  if (!task) return;
 
+  const isSameColumn = task.column === targetColumn;
   const fromCol = task.column;
+
+  const colTasks = tasks.filter((t) => t.column === targetColumn && t.id !== id).sort((a, b) => (a.position || 0) - (b.position || 0));
+  const insertIndex = getDropIndex(body, e.clientY);
+
+  colTasks.splice(insertIndex, 0, task);
+  colTasks.forEach((t, i) => { t.position = i; });
+
   task.column = targetColumn;
+
   saveTasks();
   render();
-  logActivity('moved', `<strong>${escapeHtml(task.title)}</strong> moved from <em>${formatColumn(fromCol)}</em> to <em>${formatColumn(targetColumn)}</em>`);
-}
 
-function formatColumn(col) {
-  if (col === 'todo') return 'To Do';
-  if (col === 'in-progress') return 'In Progress';
-  return 'Done';
+  if (!isSameColumn) {
+    logActivity('moved', `<strong>${escapeHtml(task.title)}</strong> moved from <em>${formatColumn(fromCol)}</em> to <em>${formatColumn(targetColumn)}</em>`);
+  }
 }
 
 columns.forEach((col) => {
-  const body = getColumnBody(col);
+  const body = getDropzone(col);
   body.addEventListener('dragover', onDragOver);
   body.addEventListener('dragleave', onDragLeave);
   body.addEventListener('drop', onDrop);
@@ -421,15 +581,19 @@ addTaskForm.addEventListener('submit', (e) => {
   const title = newTaskTitle.value.trim();
   if (!title) return;
 
+  const todoTasks = tasks.filter((t) => t.column === 'todo');
+  const maxPos = todoTasks.length > 0 ? Math.max(...todoTasks.map((t) => t.position || 0)) : -1;
+
   const task = {
     id: generateId(),
-    title: title,
+    title,
     description: newTaskDesc.value.trim(),
     category: newTaskCategory.value,
     priority: newTaskPriority.value,
     dueDate: newTaskDate.value,
     createdAt: nowISO(),
     column: 'todo',
+    position: maxPos + 1,
   };
 
   tasks.push(task);
@@ -444,6 +608,7 @@ addTaskForm.addEventListener('submit', (e) => {
   newTaskTitle.focus();
 
   logActivity('created', `<strong>${escapeHtml(task.title)}</strong> created in <em>To Do</em>`);
+  showToast(`Task "${task.title}" created`);
 });
 
 /* ===== Edit Task ===== */
@@ -486,6 +651,7 @@ editTaskForm.addEventListener('submit', (e) => {
   render();
   closeEditModal();
   logActivity('edited', `<strong>${escapeHtml(task.title)}</strong> was edited`);
+  showToast(`Task "${task.title}" updated`);
 });
 
 modalClose.addEventListener('click', closeEditModal);
@@ -510,12 +676,21 @@ function closeConfirmModal() {
 function executeDelete() {
   if (!deleteTargetId) return;
   const task = tasks.find((t) => t.id === deleteTargetId);
+  const taskCopy = task ? { ...task } : null;
   const title = task ? task.title : 'Unknown';
   tasks = tasks.filter((t) => t.id !== deleteTargetId);
   saveTasks();
   render();
   closeConfirmModal();
   logActivity('deleted', `<strong>${escapeHtml(title)}</strong> was deleted`);
+  showToast(`Task "${title}" deleted`, () => {
+    if (taskCopy) {
+      tasks.push(taskCopy);
+      saveTasks();
+      render();
+      logActivity('created', `<strong>${escapeHtml(taskCopy.title)}</strong> restored (undo delete)`);
+    }
+  });
 }
 
 confirmDelete.addEventListener('click', executeDelete);
@@ -524,12 +699,52 @@ confirmModal.addEventListener('click', (e) => {
   if (e.target === confirmModal) closeConfirmModal();
 });
 
-/* ===== Keyboard Escape ===== */
+/* ===== Keyboard ===== */
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (editModal.classList.contains('active')) closeEditModal();
     if (confirmModal.classList.contains('active')) closeConfirmModal();
+    if (detailOverlay.classList.contains('active')) closeDetailPanel();
+    if (shortcutsModal.classList.contains('active')) closeShortcuts();
   }
+  if (e.key === '?' && !e.ctrlKey && !e.metaKey) {
+    const tag = e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    e.preventDefault();
+    toggleShortcuts();
+  }
+  if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey) {
+    const tag = e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    e.preventDefault();
+    newTaskTitle.focus();
+  }
+  if ((e.key === 'f' || e.key === 'F') && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    searchInput.focus();
+    searchInput.select();
+  }
+});
+
+/* ===== Shortcuts Modal ===== */
+function toggleShortcuts() {
+  if (shortcutsModal.classList.contains('active')) {
+    closeShortcuts();
+  } else {
+    shortcutsModal.classList.add('active');
+    shortcutsModal.removeAttribute('hidden');
+  }
+}
+
+function closeShortcuts() {
+  shortcutsModal.classList.remove('active');
+  shortcutsModal.setAttribute('hidden', '');
+}
+
+shortcutsClose.addEventListener('click', closeShortcuts);
+shortcutsOk.addEventListener('click', closeShortcuts);
+shortcutsModal.addEventListener('click', (e) => {
+  if (e.target === shortcutsModal) closeShortcuts();
 });
 
 /* ===== Search ===== */
@@ -539,13 +754,8 @@ searchInput.addEventListener('input', applyFiltersAndSearch);
 function setTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   saveTheme(theme);
-  if (theme === 'dark') {
-    iconMoon.style.display = 'none';
-    iconSun.style.display = 'inline';
-  } else {
-    iconMoon.style.display = 'inline';
-    iconSun.style.display = 'none';
-  }
+  iconMoon.style.display = theme === 'dark' ? 'none' : 'inline';
+  iconSun.style.display = theme === 'dark' ? 'inline' : 'none';
 }
 
 themeToggle.addEventListener('click', () => {
@@ -553,15 +763,31 @@ themeToggle.addEventListener('click', () => {
   setTheme(current === 'dark' ? 'light' : 'dark');
 });
 
+/* ===== Accent ===== */
+function setAccent(accent) {
+  document.documentElement.setAttribute('data-accent', accent);
+  saveAccent(accent);
+  accentSwatches.forEach((s) => {
+    s.classList.toggle('active', s.dataset.accent === accent);
+  });
+}
+
+accentSwatches.forEach((swatch) => {
+  swatch.addEventListener('click', () => {
+    setAccent(swatch.dataset.accent);
+  });
+});
+
 /* ===== Export ===== */
 function exportJSON() {
-  if (tasks.length === 0) { alert('No tasks to export.'); return; }
+  if (tasks.length === 0) { showToast('No tasks to export.'); return; }
   const blob = new Blob([JSON.stringify(tasks, null, 2)], { type: 'application/json' });
   downloadBlob(blob, 'taskflow-tasks.json');
+  showToast('Tasks exported as JSON');
 }
 
 function exportCSV() {
-  if (tasks.length === 0) { alert('No tasks to export.'); return; }
+  if (tasks.length === 0) { showToast('No tasks to export.'); return; }
   const headers = ['ID', 'Title', 'Description', 'Category', 'Priority', 'Due Date', 'Created At', 'Status'];
   const rows = tasks.map((t) => [
     t.id,
@@ -576,6 +802,7 @@ function exportCSV() {
   const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
   const blob = new Blob([csv], { type: 'text/csv' });
   downloadBlob(blob, 'taskflow-tasks.csv');
+  showToast('Tasks exported as CSV');
 }
 
 function downloadBlob(blob, filename) {
@@ -596,6 +823,8 @@ exportCsvBtn.addEventListener('click', exportCSV);
 function init() {
   const theme = loadTheme();
   setTheme(theme);
+  const accent = loadAccent();
+  setAccent(accent);
   loadTasks();
   loadActivity();
   render();
